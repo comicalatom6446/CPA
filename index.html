@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0B0B0F" />
+<title>CPA Comic Study Companion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  html, body { background:#0B0B0F; color:#F2F2F7; margin:0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family:'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif; font-weight:700;
+    background-image: radial-gradient(rgba(255,255,255,.045) 1px, transparent 1.2px);
+    background-size: 14px 14px;
+  }
+  .comic { font-family:'Bangers', Impact, cursive; letter-spacing:.06em; font-weight:400; }
+  .panel { background:#16161F; border:2px solid var(--bc,#55556f); box-shadow:4px 4px 0 var(--sh,#2a2a3c); border-radius:8px; }
+  .panel-accent { --bc: var(--a); --sh: color-mix(in srgb, var(--a) 45%, #000); }
+  .btn {
+    background: var(--a,#F2F2F7); color:#0B0B0F; border:2px solid #0B0B0F; outline:2px solid transparent;
+    box-shadow:3px 3px 0 rgba(255,255,255,.35); border-radius:6px; padding:6px 12px;
+    font-family:'Bangers',cursive; letter-spacing:.06em; font-size:15px; line-height:1.1; cursor:pointer;
+    transition: transform .05s, box-shadow .05s;
+  }
+  .btn:active { transform: translate(3px,3px); box-shadow:0 0 0 rgba(255,255,255,.35); }
+  .btn-ghost { background:transparent; color:#F2F2F7; border:2px solid #55556f; box-shadow:3px 3px 0 #2a2a3c; }
+  .btn-danger { background:#FF3B3B; }
+  .inp {
+    background:#0B0B0F; color:#F2F2F7; border:2px solid #55556f; border-radius:6px;
+    padding:6px 8px; font-size:14px; width:100%; min-width:0; font-family:inherit; font-weight:700;
+  }
+  .inp:focus { outline:none; border-color: var(--a,#F2F2F7); }
+  .glow { box-shadow: 0 0 10px var(--a), 0 0 2px var(--a), inset 0 0 6px color-mix(in srgb, var(--a) 40%, transparent); }
+  .bar { height:14px; background:#0B0B0F; border:2px solid #55556f; border-radius:999px; overflow:hidden; position:relative; }
+  .bar > i { display:block; height:100%; background: var(--a); transition: width .4s; }
+  .pill { border:2px solid #0B0B0F; border-radius:999px; padding:2px 10px; font-size:12px; font-family:'Bangers',cursive; letter-spacing:.06em; }
+  .stamp { display:inline-block; border:3px solid currentColor; border-radius:6px; padding:1px 8px; transform: rotate(-4deg); font-family:'Bangers',cursive; letter-spacing:.08em; }
+  .burst { animation: pulse 1.4s infinite; }
+  @keyframes pulse { 0%,100%{ transform:scale(1);} 50%{ transform:scale(1.04);} }
+  .safe-b { padding-bottom: env(safe-area-inset-bottom); }
+  input[type=checkbox] { width:22px; height:22px; accent-color: var(--a); flex-shrink:0; }
+  ::-webkit-scrollbar { display:none; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useMemo, useRef } = React;
+
+/* ---------- constants & helpers ---------- */
+const KEY = 'cpa_comic_companion_v1';
+const ORDER = ['REG', 'AUD', 'TCP', 'FAR'];
+const COL = { REG: '#00F0FF', AUD: '#39FF14', TCP: '#FF2A85', FAR: '#FFD60A' };
+const NAMES = { REG: 'Regulation', AUD: 'Auditing', TCP: 'Tax Compliance & Planning', FAR: 'Fin. Accounting & Reporting' };
+const PREFIX = { REG: 'R', AUD: 'A', TCP: 'T', FAR: 'F' };
+const UNIT_COUNT = { REG: 6, AUD: 6, TCP: 4, FAR: 6 };
+const TARGETS = { REG: 100, AUD: 100, TCP: 80, FAR: 120 };
+const EXAM_TYPES = ['ME1', 'ME2', 'ME3', 'SE1', 'SE2', 'SEFR'];
+const GREEN = '#39FF14', RED = '#FF3B3B', AMBER = '#FF9F0A';
+const STREAK_SECS = 15 * 60;
+
+const pad = n => String(n).padStart(2, '0');
+const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = s => new Date(s + 'T00:00:00');
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const fmtDur = secs => {
+  const m = Math.round(secs / 60);
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h ${pad(m % 60)}m`;
+};
+const fmtClock = secs => {
+  secs = Math.max(0, Math.floor(secs));
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+};
+const prettyDate = s => s ? parse(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+
+const mkModules = () => ['Lecture', 'MCQs', 'TBS'].map(name => ({ id: uid(), name, done: null }));
+const mkUnits = sec => Array.from({ length: UNIT_COUNT[sec] }, (_, i) => ({
+  id: uid(), code: `${PREFIX[sec]}${i + 1}`, title: '', modules: mkModules(),
+}));
+const mkSection = sec => ({
+  target: TARGETS[sec], examDate: '', units: mkUnits(sec), weak: [], scores: [], attempts: [],
+});
+const defaultState = () => ({
+  active: 'REG', sessions: [], timer: null,
+  sections: Object.fromEntries(ORDER.map(k => [k, mkSection(k)])),
+});
+const normalize = raw => {
+  const d = defaultState();
+  if (!raw || typeof raw !== 'object') return d;
+  const out = { ...d, ...raw };
+  out.sessions = Array.isArray(raw.sessions) ? raw.sessions : [];
+  out.sections = {};
+  ORDER.forEach(k => { out.sections[k] = { ...d.sections[k], ...((raw.sections || {})[k] || {}) }; });
+  if (!ORDER.includes(out.active)) out.active = 'REG';
+  return out;
+};
+const load = () => {
+  try { return normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return defaultState(); }
+};
+
+/* ---------- small UI pieces ---------- */
+function Panel({ color, className = '', children, style }) {
+  return (
+    <div className={`panel ${color ? 'panel-accent' : ''} ${className}`} style={{ ...(color ? { '--a': color } : {}), ...style }}>
+      {children}
+    </div>
+  );
+}
+function SecBadge({ sec, small }) {
+  return (
+    <span className="comic" style={{
+      background: COL[sec], color: '#0B0B0F', border: '2px solid #0B0B0F',
+      borderRadius: 6, padding: small ? '0 6px' : '1px 10px', fontSize: small ? 13 : 18,
+      boxShadow: '2px 2px 0 rgba(255,255,255,.3)',
+    }}>{sec}</span>
+  );
+}
+function Bar({ pct, color }) {
+  return <div className="bar" style={{ '--a': color }}><i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>;
+}
+function Title({ children, color }) {
+  return <h2 className="comic text-xl mb-2" style={{ color: color || '#F2F2F7', textShadow: '2px 2px 0 #000' }}>{children}</h2>;
+}
+
+/* ---------- streak ---------- */
+function computeStreak(sessions, today, liveSecs) {
+  const byDate = {};
+  sessions.forEach(x => { byDate[x.date] = (byDate[x.date] || 0) + x.secs; });
+  byDate[today] = (byDate[today] || 0) + liveSecs;
+  const ok = d => (byDate[d] || 0) >= STREAK_SECS;
+  let d = parse(today);
+  if (!ok(fmt(d))) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (ok(fmt(d))) { n++; d.setDate(d.getDate() - 1); }
+  return { streak: n, todaySecs: byDate[today] || 0, byDate };
+}
+
+/* ---------- HQ: scoreboard ---------- */
+function Scoreboard({ s, upd }) {
+  const [forms, setForms] = useState({});
+  const passedCount = ORDER.filter(k => s.sections[k].attempts.some(a => a.score >= 75)).length;
+  const setForm = (k, patch) => setForms(f => ({ ...f, [k]: { ...(f[k] || {}), ...patch } }));
+  const add = k => {
+    const f = forms[k] || {};
+    const score = parseInt(f.score, 10);
+    if (!f.date || isNaN(score) || score < 0 || score > 99) { alert('Enter a date and a score from 0 to 99.'); return; }
+    upd(n => { n.sections[k].attempts.push({ id: uid(), date: f.date, score }); n.sections[k].attempts.sort((a, b) => a.date.localeCompare(b.date)); });
+    setForm(k, { score: '' });
+  };
+  return (
+    <Panel color="#FF2A85" className="p-3">
+      <div className="flex items-center justify-between mb-2">
+        <Title>🏆 OFFICIAL EXAM SCOREBOARD</Title>
+        <span className="comic text-2xl" style={{ color: passedCount === 4 ? GREEN : '#F2F2F7' }}>{passedCount}/4 PASSED</span>
+      </div>
+      <div className="space-y-3">
+        {ORDER.map(k => {
+          const sec = s.sections[k];
+          const passed = sec.attempts.some(a => a.score >= 75);
+          const tried = sec.attempts.length > 0;
+          const f = forms[k] || {};
+          return (
+            <div key={k} className="rounded-md p-2" style={{ background: '#0F0F16', border: `2px solid ${COL[k]}55` }}>
+              <div className="flex items-center justify-between">
+                <SecBadge sec={k} />
+                {passed ? <span className="stamp text-lg" style={{ color: GREEN }}>PASSED 🏆</span>
+                  : tried ? <span className="stamp text-lg" style={{ color: RED }}>FAIL / RETAKE</span>
+                  : <span className="text-xs opacity-60">NOT TAKEN YET</span>}
+              </div>
+              {tried && (
+                <div className="mt-2 space-y-1">
+                  {sec.attempts.map((a, i) => (
+                    <div key={a.id} className="flex items-center justify-between text-sm">
+                      <span className="opacity-80">Attempt {i + 1} · {prettyDate(a.date)}</span>
+                      <span className="flex items-center gap-2">
+                        <b className="comic text-lg" style={{ color: a.score >= 75 ? GREEN : RED }}>{a.score}</b>
+                        <span className="text-xs" style={{ color: a.score >= 75 ? GREEN : AMBER }}>{a.score >= 75 ? 'PASS' : 'FAIL'}</span>
+                        <button className="opacity-50 text-xs" onClick={() => { if (confirm('Delete this attempt?')) upd(n => { n.sections[k].attempts = n.sections[k].attempts.filter(x => x.id !== a.id); }); }}>✕</button>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-2 mt-2 items-end" style={{ '--a': COL[k] }}>
+                <div className="flex-1"><div className="text-[10px] opacity-60">EXAM DATE</div><input type="date" className="inp" value={f.date || ''} onChange={e => setForm(k, { date: e.target.value })} /></div>
+                <div style={{ width: 70 }}><div className="text-[10px] opacity-60">SCORE</div><input type="number" inputMode="numeric" min="0" max="99" className="inp" value={f.score || ''} onChange={e => setForm(k, { score: e.target.value })} /></div>
+                <button className="btn" style={{ '--a': COL[k] }} onClick={() => add(k)}>+ LOG</button>
+              </div>
+              {tried && !passed && (
+                <div className="mt-2" style={{ '--a': COL[k] }}>
+                  <div className="text-[10px] opacity-60">SET RETAKE EXAM DATE (study logs are kept)</div>
+                  <input type="date" className="inp" value={sec.examDate || ''} onChange={e => upd(n => { n.sections[k].examDate = e.target.value; })} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
+/* ---------- HQ: countdown & pace ---------- */
+function Countdown({ s, upd, today, hoursBySec }) {
+  return (
+    <Panel color="#00F0FF" className="p-3">
+      <Title>⏳ EXAM COUNTDOWN & PACE</Title>
+      <div className="space-y-2">
+        {ORDER.map(k => {
+          const sec = s.sections[k];
+          const passed = sec.attempts.some(a => a.score >= 75);
+          const left = Math.max(0, sec.target - hoursBySec[k]);
+          let days = null;
+          if (sec.examDate) days = Math.round((parse(sec.examDate) - parse(today)) / 86400000);
+          let pace = '—';
+          if (passed) pace = 'DONE ✓';
+          else if (days === null) pace = 'set date';
+          else if (days < 0) pace = 'past';
+          else pace = `${(left / Math.max(days, 1)).toFixed(1)} h/day`;
+          return (
+            <div key={k} className="flex items-center gap-2" style={{ '--a': COL[k] }}>
+              <div style={{ width: 54 }}><SecBadge sec={k} small /></div>
+              <input type="date" className="inp" style={{ flex: '1 1 0' }} value={sec.examDate || ''} onChange={e => upd(n => { n.sections[k].examDate = e.target.value; })} />
+              <div className="text-right" style={{ width: 92 }}>
+                <div className="comic text-lg leading-none" style={{ color: COL[k] }}>
+                  {days === null ? '—' : days < 0 ? 'PAST' : days === 0 ? 'TODAY!' : `${days}d left`}
+                </div>
+                <div className="text-[11px] opacity-80">{pace}</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="text-[11px] opacity-60 mt-2">Pace = (target hrs − logged hrs) ÷ days left.</div>
+    </Panel>
+  );
+}
+
+/* ---------- HQ: calendar ---------- */
+function Calendar({ s, today, byDate }) {
+  const t = parse(today);
+  const [ym, setYm] = useState({ y: t.getFullYear(), m: t.getMonth() });
+  const [sel, setSel] = useState(today);
+  const first = new Date(ym.y, ym.m, 1);
+  const dim = new Date(ym.y, ym.m + 1, 0).getDate();
+  const cells = [];
+  for (let i = 0; i < first.getDay(); i++) cells.push(null);
+  for (let d = 1; d <= dim; d++) cells.push(fmt(new Date(ym.y, ym.m, d)));
+  const go = delta => { const d = new Date(ym.y, ym.m + delta, 1); setYm({ y: d.getFullYear(), m: d.getMonth() }); };
+
+  const sessBy = useMemo(() => {
+    const m = {};
+    s.sessions.forEach(x => { (m[x.date] = m[x.date] || []).push(x); });
+    return m;
+  }, [s.sessions]);
+  const doneBy = useMemo(() => {
+    const m = {};
+    ORDER.forEach(k => s.sections[k].units.forEach(u => u.modules.forEach(md => {
+      if (md.done) (m[md.done] = m[md.done] || []).push({ sec: k, unit: u.code, name: md.name });
+    })));
+    return m;
+  }, [s.sections]);
+  const examsOn = d => ORDER.filter(k => s.sections[k].examDate === d).map(k => ({ sec: k, att: s.sections[k].attempts.find(a => a.date === d) }));
+  const attemptsOn = d => ORDER.flatMap(k => s.sections[k].attempts.filter(a => a.date === d && s.sections[k].examDate !== d).map(a => ({ sec: k, att: a })));
+
+  const selSess = sessBy[sel] || [];
+  const selBySec = {};
+  selSess.forEach(x => { selBySec[x.section] = (selBySec[x.section] || 0) + x.secs; });
+  const selDone = doneBy[sel] || [];
+  const selTotal = (byDate[sel] || 0);
+
+  return (
+    <Panel color="#FFD60A" className="p-3">
+      <div className="flex items-center justify-between mb-2">
+        <button className="btn btn-ghost" onClick={() => go(-1)}>◀</button>
+        <Title color="#FFD60A">{first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }).toUpperCase()}</Title>
+        <button className="btn btn-ghost" onClick={() => go(1)}>▶</button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center text-[10px] opacity-60 mb-1">
+        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <div key={i}>{d}</div>)}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {cells.map((d, i) => {
+          if (!d) return <div key={'b' + i} />;
+          const secs = byDate[d] || 0;
+          const streakDay = secs >= STREAK_SECS;
+          const secsStudied = [...new Set((sessBy[d] || []).map(x => x.section))];
+          const ex = examsOn(d);
+          const at = attemptsOn(d);
+          const isToday = d === today;
+          const isSel = d === sel;
+          return (
+            <button key={d} onClick={() => setSel(d)}
+              className={`rounded-md flex flex-col items-center justify-start py-1 ${streakDay ? 'glow' : ''}`}
+              style={{
+                '--a': '#FFD60A', minHeight: 54, background: isSel ? '#2a2a3c' : '#0F0F16',
+                border: `2px solid ${isSel ? '#F2F2F7' : isToday ? '#FFD60A' : '#2a2a3c'}`,
+              }}>
+              <span className="text-[12px] leading-none" style={{ color: isToday ? '#FFD60A' : '#F2F2F7' }}>{parse(d).getDate()}{streakDay ? '🔥' : ''}</span>
+              <span className="flex gap-[2px] mt-1">
+                {secsStudied.map(k => <i key={k} style={{ width: 6, height: 6, borderRadius: 9, background: COL[k], display: 'block' }} />)}
+              </span>
+              {ex.map(e => (
+                <span key={e.sec} className="comic leading-none mt-[2px]" style={{
+                  fontSize: 8, background: COL[e.sec], color: '#000', borderRadius: 3, padding: '1px 2px',
+                  boxShadow: `0 0 6px ${COL[e.sec]}`,
+                }}>{e.att ? `${e.att.score}${e.att.score >= 75 ? '✓' : '✗'}` : '⚡EXAM'}</span>
+              ))}
+              {at.map(e => (
+                <span key={e.sec + e.att.id} className="comic leading-none mt-[2px]" style={{ fontSize: 8, background: e.att.score >= 75 ? GREEN : RED, color: '#000', borderRadius: 3, padding: '1px 2px' }}>
+                  {e.sec[0]}{e.att.score}
+                </span>
+              ))}
+            </button>
+          );
+        })}
+      </div>
+      <div className="text-[10px] opacity-60 mt-2">🔥 glow = 15+ min logged · dots = sections studied · ⚡EXAM = scheduled Prometric day</div>
+
+      <div className="mt-3 rounded-md p-2" style={{ background: '#0F0F16', border: '2px solid #FFD60A66' }}>
+        <div className="comic text-lg" style={{ color: '#FFD60A' }}>{prettyDate(sel)}</div>
+        <div className="text-sm mt-1">Studied: <b>{fmtDur(selTotal)}</b> {selTotal >= STREAK_SECS ? <span style={{ color: GREEN }}>🔥 streak day</span> : <span className="opacity-60">(under 15 min)</span>}</div>
+        {Object.keys(selBySec).length > 0 && (
+          <div className="flex flex-wrap gap-2 mt-1">
+            {Object.entries(selBySec).map(([k, v]) => <span key={k} className="flex items-center gap-1 text-sm"><SecBadge sec={k} small /> {fmtDur(v)}</span>)}
+          </div>
+        )}
+        {selDone.length > 0 && (
+          <div className="mt-2 text-sm">
+            <div className="text-[10px] opacity-60">BECKER MODULES COMPLETED</div>
+            {selDone.map((x, i) => <div key={i}><span style={{ color: COL[x.sec] }}>{x.sec} · {x.unit}</span> — {x.name}</div>)}
+          </div>
+        )}
+        {examsOn(sel).concat(attemptsOn(sel)).map((e, i) => (
+          <div key={i} className="mt-2 text-sm">
+            <span style={{ color: COL[e.sec] }}>⚡ {e.sec} PROMETRIC</span>{' '}
+            {e.att ? <b style={{ color: e.att.score >= 75 ? GREEN : RED }}>Score {e.att.score} — {e.att.score >= 75 ? 'PASSED 🏆' : 'FAIL / RETAKE'}</b> : <span className="opacity-70">scheduled exam day</span>}
+          </div>
+        ))}
+        {selTotal === 0 && selDone.length === 0 && examsOn(sel).length === 0 && attemptsOn(sel).length === 0 && <div className="text-sm opacity-50 mt-1">Nothing logged this day.</div>}
+      </div>
+    </Panel>
+  );
+}
+
+/* ---------- ready meter ---------- */
+function ReadyMeter({ sec, s, hours }) {
+  const d = s.sections[sec];
+  const se = d.scores.filter(x => x.type.startsWith('SE')).map(x => x.pct);
+  const seAvg = avg(se);
+  const reds = d.weak.filter(w => w.conf === 'R').length;
+  const c1 = hours >= d.target;
+  const c2 = seAvg !== null && seAvg >= 80;
+  const c3 = reds === 0;
+  const ready = c1 && c2 && c3;
+  const n = [c1, c2, c3].filter(Boolean).length;
+  const C = COL[sec];
+  return (
+    <Panel color={C} className="p-3">
+      <Title color={C}>⚡ READY TO TEST! — {sec}</Title>
+      <div className={`text-center comic text-3xl py-3 rounded-md ${ready ? 'burst glow' : ''}`}
+        style={{ '--a': C, background: ready ? C : '#0F0F16', color: ready ? '#0B0B0F' : '#777', border: `3px solid ${ready ? '#0B0B0F' : '#2a2a3c'}` }}>
+        {ready ? 'READY FOR PROMETRIC! ⚡' : `NOT YET · ${n}/3`}
+      </div>
+      <div className="mt-2 space-y-1 text-sm">
+        <div style={{ color: c1 ? GREEN : '#F2F2F7' }}>{c1 ? '✅' : '⬜'} Hours {hours.toFixed(1)} / {d.target} target</div>
+        <div style={{ color: c2 ? GREEN : '#F2F2F7' }}>{c2 ? '✅' : '⬜'} Simulated exam avg {seAvg === null ? 'no SE scores yet' : seAvg.toFixed(1) + '%'} (need 80%+)</div>
+        <div style={{ color: c3 ? GREEN : '#F2F2F7' }}>{c3 ? '✅' : '⬜'} Red (Weak) topics left: {reds}</div>
+      </div>
+    </Panel>
+  );
+}
+
+/* ---------- all-4 overview ---------- */
+function Overview({ s, hoursBySec }) {
+  return (
+    <Panel className="p-3">
+      <Title>📊 ALL-4 OVERVIEW</Title>
+      <div className="space-y-3">
+        {ORDER.map(k => {
+          const d = s.sections[k];
+          const mods = d.units.flatMap(u => u.modules);
+          const done = mods.filter(m => m.done).length;
+          const up = mods.length ? (done / mods.length) * 100 : 0;
+          const hp = d.target ? (hoursBySec[k] / d.target) * 100 : 0;
+          return (
+            <div key={k}>
+              <div className="flex items-center justify-between mb-1"><SecBadge sec={k} small /><span className="text-xs opacity-70">{hoursBySec[k].toFixed(1)} / {d.target} h · {done}/{mods.length} modules</span></div>
+              <div className="text-[10px] opacity-60">HOURS</div><Bar pct={hp} color={COL[k]} />
+              <div className="text-[10px] opacity-60 mt-1">BECKER UNITS</div><Bar pct={up} color={COL[k]} />
+            </div>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
+/* ---------- section tab ---------- */
+function SectionTab({ sec, s, upd, today, hours }) {
+  const d = s.sections[sec];
+  const C = COL[sec];
+  const [logOpen, setLogOpen] = useState(false);
+  const [logMin, setLogMin] = useState('');
+  const [logDate, setLogDate] = useState(today);
+  const [open, setOpen] = useState(null);
+  const [newMod, setNewMod] = useState({});
+  const [weakForm, setWeakForm] = useState({ topic: '', note: '', conf: 'R' });
+  const [scoreForm, setScoreForm] = useState({ type: 'ME1', pct: '', date: today });
+
+  const secSessions = s.sessions.filter(x => x.section === sec).sort((a, b) => b.ts - a.ts).slice(0, 6);
+  const pct = d.target ? (hours / d.target) * 100 : 0;
+
+  const addLog = () => {
+    const m = parseFloat(logMin);
+    if (!m || m <= 0) return;
+    upd(n => { n.sessions.push({ id: uid(), date: logDate || today, section: sec, secs: Math.round(m * 60), src: 'manual', ts: Date.now() }); });
+    setLogMin(''); setLogOpen(false);
+  };
+  const toggleMod = (uId, mId) => upd(n => {
+    const m = n.sections[sec].units.find(u => u.id === uId).modules.find(x => x.id === mId);
+    m.done = m.done ? null : today;
+  });
+  const addModule = uId => {
+    const name = (newMod[uId] || '').trim();
+    if (!name) return;
+    upd(n => { n.sections[sec].units.find(u => u.id === uId).modules.push({ id: uid(), name, done: null }); });
+    setNewMod(x => ({ ...x, [uId]: '' }));
+  };
+  const confMeta = { R: { c: RED, l: 'RED · WEAK' }, Y: { c: '#FFD60A', l: 'YELLOW · SHAKY' }, G: { c: GREEN, l: 'GREEN · MASTERED' } };
+  const addWeak = () => {
+    if (!weakForm.topic.trim()) return;
+    upd(n => { n.sections[sec].weak.push({ id: uid(), topic: weakForm.topic.trim(), note: weakForm.note.trim(), conf: weakForm.conf, date: today }); });
+    setWeakForm({ topic: '', note: '', conf: 'R' });
+  };
+  const addScore = () => {
+    const p = parseFloat(scoreForm.pct);
+    if (isNaN(p) || p < 0 || p > 100) { alert('Score must be 0–100.'); return; }
+    upd(n => { n.sections[sec].scores.push({ id: uid(), type: scoreForm.type, pct: p, date: scoreForm.date || today }); });
+    setScoreForm(f => ({ ...f, pct: '' }));
+  };
+  const allAvg = avg(d.scores.map(x => x.pct));
+  const seAvg = avg(d.scores.filter(x => x.type.startsWith('SE')).map(x => x.pct));
+  const weakSorted = [...d.weak].sort((a, b) => 'RYG'.indexOf(a.conf) - 'RYG'.indexOf(b.conf));
+  const scoresSorted = [...d.scores].sort((a, b) => a.date.localeCompare(b.date));
+
+  return (
+    <div className="space-y-4" style={{ '--a': C }}>
+      {/* hours */}
+      <Panel color={C} className="p-3">
+        <div className="flex items-center justify-between">
+          <div><SecBadge sec={sec} /> <span className="text-sm opacity-70 ml-1">{NAMES[sec]}</span></div>
+        </div>
+        <div className="mt-3 flex items-end justify-between">
+          <div><span className="comic text-4xl" style={{ color: C }}>{hours.toFixed(1)}</span><span className="opacity-70"> / {d.target} h</span></div>
+          <div className="text-right text-xs opacity-70">{Math.round(pct)}% of target</div>
+        </div>
+        <Bar pct={pct} color={C} />
+        <div className="flex items-center gap-2 mt-3">
+          <span className="text-xs opacity-70">TARGET HRS</span>
+          <input type="number" className="inp" style={{ width: 80 }} value={d.target} min="1" onChange={e => upd(n => { n.sections[sec].target = Math.max(1, parseFloat(e.target.value) || 1); })} />
+          <button className="btn ml-auto" onClick={() => setLogOpen(o => !o)}>+ LOG TIME</button>
+        </div>
+        {logOpen && (
+          <div className="flex gap-2 mt-2 items-end">
+            <div style={{ width: 90 }}><div className="text-[10px] opacity-60">MINUTES</div><input type="number" inputMode="decimal" className="inp" value={logMin} onChange={e => setLogMin(e.target.value)} /></div>
+            <div className="flex-1"><div className="text-[10px] opacity-60">DATE</div><input type="date" className="inp" value={logDate} onChange={e => setLogDate(e.target.value)} /></div>
+            <button className="btn" onClick={addLog}>ADD</button>
+          </div>
+        )}
+        {secSessions.length > 0 && (
+          <div className="mt-3 text-xs space-y-1">
+            <div className="opacity-60">RECENT SESSIONS</div>
+            {secSessions.map(x => (
+              <div key={x.id} className="flex justify-between opacity-90">
+                <span>{prettyDate(x.date)} · {x.src === 'manual' ? 'manual' : x.src}</span>
+                <span>{fmtDur(x.secs)} <button className="opacity-50 ml-2" onClick={() => { if (confirm('Delete this session?')) upd(n => { n.sessions = n.sessions.filter(y => y.id !== x.id); }); }}>✕</button></span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      {/* units */}
+      <Panel color={C} className="p-3">
+        <Title color={C}>📚 BECKER UNITS & MODULES</Title>
+        <div className="space-y-2">
+          {d.units.map(u => {
+            const done = u.modules.filter(m => m.done).length;
+            const p = u.modules.length ? (done / u.modules.length) * 100 : 0;
+            const isOpen = open === u.id;
+            return (
+              <div key={u.id} className="rounded-md" style={{ background: '#0F0F16', border: `2px solid ${p === 100 ? C : '#2a2a3c'}` }}>
+                <button className="w-full flex items-center gap-2 p-2 text-left" onClick={() => setOpen(isOpen ? null : u.id)}>
+                  <span className="comic text-lg px-2 rounded" style={{ background: C, color: '#0B0B0F' }}>{u.code}</span>
+                  <span className="flex-1 text-sm truncate">{u.title || `Unit ${u.code}`}</span>
+                  <span className="text-xs opacity-70">{done}/{u.modules.length} {p === 100 ? '✅' : ''}</span>
+                  <span>{isOpen ? '▾' : '▸'}</span>
+                </button>
+                <div className="px-2 pb-2"><Bar pct={p} color={C} /></div>
+                {isOpen && (
+                  <div className="px-2 pb-3 space-y-2">
+                    {u.modules.map(m => (
+                      <label key={m.id} className="flex items-center gap-2">
+                        <input type="checkbox" checked={!!m.done} onChange={() => toggleMod(u.id, m.id)} />
+                        <span className="flex-1" style={{ textDecoration: m.done ? 'line-through' : 'none', opacity: m.done ? .6 : 1 }}>{m.name}</span>
+                        {m.done && <span className="text-[11px]" style={{ color: C }}>{prettyDate(m.done)}</span>}
+                        <button className="opacity-40 text-xs" onClick={e => { e.preventDefault(); upd(n => { const un = n.sections[sec].units.find(x => x.id === u.id); un.modules = un.modules.filter(x => x.id !== m.id); }); }}>✕</button>
+                      </label>
+                    ))}
+                    <div className="flex gap-2">
+                      <input className="inp" placeholder="Add module (e.g. Mod 3 TBS)" value={newMod[u.id] || ''} onChange={e => setNewMod(x => ({ ...x, [u.id]: e.target.value }))} onKeyDown={e => e.key === 'Enter' && addModule(u.id)} />
+                      <button className="btn" onClick={() => addModule(u.id)}>+</button>
+                    </div>
+                    <div className="flex gap-2">
+                      <button className="btn btn-ghost" style={{ fontSize: 13 }} onClick={() => { const t = prompt('Unit title / topic:', u.title); if (t !== null) upd(n => { n.sections[sec].units.find(x => x.id === u.id).title = t.trim(); }); }}>✏️ RENAME</button>
+                      <button className="btn btn-ghost" style={{ fontSize: 13 }} onClick={() => { if (confirm(`Delete unit ${u.code}?`)) upd(n => { n.sections[sec].units = n.sections[sec].units.filter(x => x.id !== u.id); }); }}>🗑 DELETE UNIT</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <button className="btn btn-ghost mt-2" onClick={() => upd(n => { const us = n.sections[sec].units; us.push({ id: uid(), code: `${PREFIX[sec]}${us.length + 1}`, title: '', modules: mkModules() }); })}>+ ADD UNIT</button>
+      </Panel>
+
+      {/* weak topics */}
+      <Panel color={C} className="p-3">
+        <Title color={C}>🎯 WEAK TOPICS & "MISSED WHY"</Title>
+        <div className="space-y-2">
+          <input className="inp" placeholder="Becker module / topic" value={weakForm.topic} onChange={e => setWeakForm(f => ({ ...f, topic: e.target.value }))} />
+          <input className="inp" placeholder="Why did I miss it?" value={weakForm.note} onChange={e => setWeakForm(f => ({ ...f, note: e.target.value }))} />
+          <div className="flex items-center gap-2 flex-wrap">
+            {['R', 'Y', 'G'].map(c => (
+              <button key={c} className="pill" onClick={() => setWeakForm(f => ({ ...f, conf: c }))}
+                style={{ background: weakForm.conf === c ? confMeta[c].c : 'transparent', color: weakForm.conf === c ? '#0B0B0F' : confMeta[c].c, borderColor: confMeta[c].c }}>{confMeta[c].l}</button>
+            ))}
+            <button className="btn ml-auto" onClick={addWeak}>+ ADD</button>
+          </div>
+        </div>
+        <div className="mt-3 space-y-2">
+          {weakSorted.length === 0 && <div className="text-sm opacity-50">No topics logged yet.</div>}
+          {weakSorted.map(w => (
+            <div key={w.id} className="rounded-md p-2 flex gap-2 items-start" style={{ background: '#0F0F16', border: `2px solid ${confMeta[w.conf].c}66` }}>
+              <button className="pill shrink-0" title="Tap to change confidence" onClick={() => upd(n => { const t = n.sections[sec].weak.find(x => x.id === w.id); t.conf = t.conf === 'R' ? 'Y' : t.conf === 'Y' ? 'G' : 'R'; })}
+                style={{ background: confMeta[w.conf].c, color: '#0B0B0F' }}>{w.conf === 'R' ? 'WEAK' : w.conf === 'Y' ? 'SHAKY' : 'MASTERED'}</button>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm break-words">{w.topic}</div>
+                {w.note && <div className="text-xs opacity-70 break-words">Why: {w.note}</div>}
+              </div>
+              <button className="opacity-40 text-xs" onClick={() => upd(n => { n.sections[sec].weak = n.sections[sec].weak.filter(x => x.id !== w.id); })}>✕</button>
+            </div>
+          ))}
+        </div>
+        <div className="text-[11px] opacity-60 mt-2">Tap a pill to cycle Red → Yellow → Green.</div>
+      </Panel>
+
+      {/* scores */}
+      <Panel color={C} className="p-3">
+        <Title color={C}>📝 BECKER MINI & SIMULATED EXAMS</Title>
+        <div className="flex gap-3 mb-2 text-sm">
+          <div>Overall avg: <b className="comic text-lg" style={{ color: allAvg === null ? '#888' : allAvg >= 80 ? GREEN : AMBER }}>{allAvg === null ? '—' : allAvg.toFixed(1) + '%'}</b></div>
+          <div>Simulated avg: <b className="comic text-lg" style={{ color: seAvg === null ? '#888' : seAvg >= 80 ? GREEN : AMBER }}>{seAvg === null ? '—' : seAvg.toFixed(1) + '%'}</b></div>
+        </div>
+        <div className="flex gap-2 items-end">
+          <div style={{ width: 82 }}><div className="text-[10px] opacity-60">EXAM</div>
+            <select className="inp" value={scoreForm.type} onChange={e => setScoreForm(f => ({ ...f, type: e.target.value }))}>{EXAM_TYPES.map(t => <option key={t}>{t}</option>)}</select></div>
+          <div style={{ width: 70 }}><div className="text-[10px] opacity-60">SCORE %</div><input type="number" inputMode="decimal" className="inp" value={scoreForm.pct} onChange={e => setScoreForm(f => ({ ...f, pct: e.target.value }))} /></div>
+          <div className="flex-1"><div className="text-[10px] opacity-60">DATE</div><input type="date" className="inp" value={scoreForm.date} onChange={e => setScoreForm(f => ({ ...f, date: e.target.value }))} /></div>
+          <button className="btn" onClick={addScore}>ADD</button>
+        </div>
+        <div className="mt-3 space-y-2">
+          {scoresSorted.length === 0 && <div className="text-sm opacity-50">No scores logged yet.</div>}
+          {scoresSorted.map(x => (
+            <div key={x.id}>
+              <div className="flex justify-between text-xs mb-[2px]">
+                <span><b>{x.type}</b> · {prettyDate(x.date)}</span>
+                <span><b style={{ color: x.pct >= 80 ? GREEN : x.pct >= 70 ? AMBER : RED }}>{x.pct}%</b> <button className="opacity-40 ml-2" onClick={() => upd(n => { n.sections[sec].scores = n.sections[sec].scores.filter(y => y.id !== x.id); })}>✕</button></span>
+              </div>
+              <div className="bar" style={{ position: 'relative' }}>
+                <i style={{ width: `${x.pct}%`, background: x.pct >= 80 ? GREEN : x.pct >= 70 ? AMBER : RED }} />
+                <span style={{ position: 'absolute', left: '80%', top: 0, bottom: 0, width: 2, background: GREEN, boxShadow: `0 0 4px ${GREEN}` }} />
+              </div>
+            </div>
+          ))}
+          {scoresSorted.length > 0 && <div className="text-[11px]" style={{ color: GREEN }}>│ green line = 80% target</div>}
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+/* ---------- backup modal ---------- */
+function BackupModal({ s, setS, onClose, say }) {
+  const fileRef = useRef(null);
+  const exportJson = () => {
+    const blob = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `cpa-companion-backup-${fmt(new Date())}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    say('Backup downloaded 💾');
+  };
+  const importJson = e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const data = JSON.parse(r.result);
+        if (!data.sections) throw new Error('bad');
+        if (!confirm('Replace ALL current data with this backup?')) return;
+        const n = normalize(data); n.timer = null;
+        setS(n); say('Backup restored ✅'); onClose();
+      } catch (err) { alert('That file is not a valid backup.'); }
+    };
+    r.readAsText(f);
+    e.target.value = '';
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.75)' }} onClick={onClose}>
+      <Panel color="#00F0FF" className="p-4 w-full max-w-sm" style={{ '--a': '#00F0FF' }}>
+        <div onClick={e => e.stopPropagation()}>
+          <Title color="#00F0FF">💾 BACKUP / RESTORE</Title>
+          <p className="text-sm opacity-80 mb-3">Your data lives in this browser only. Export a JSON backup now and then (or before clearing browser data).</p>
+          <div className="flex flex-col gap-2" style={{ '--a': '#00F0FF' }}>
+            <button className="btn" onClick={exportJson}>⬇ EXPORT BACKUP (JSON)</button>
+            <button className="btn btn-ghost" onClick={() => fileRef.current.click()}>⬆ RESTORE FROM FILE</button>
+            <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={importJson} />
+            <button className="btn btn-ghost" onClick={onClose}>CLOSE</button>
+          </div>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+/* ---------- app ---------- */
+function App() {
+  const [s, setS] = useState(load);
+  const [tab, setTab] = useState('HQ');
+  const [now, setNow] = useState(Date.now());
+  const [toast, setToast] = useState('');
+  const [backup, setBackup] = useState(false);
+
+  const upd = fn => setS(prev => { const n = JSON.parse(JSON.stringify(prev)); fn(n); return n; });
+  const say = m => { setToast(m); };
+
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }, [s]);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3200); return () => clearTimeout(t); }, [toast]);
+
+  const today = fmt(new Date(now));
+  const viewSec = ORDER.includes(tab) ? tab : s.active;
+  const color = COL[viewSec];
+
+  /* timer */
+  const timer = s.timer;
+  const elapsed = timer ? Math.floor((now - timer.start) / 1000) : 0;
+  const liveSecs = timer ? (timer.dur ? Math.min(elapsed, timer.dur) : elapsed) : 0;
+  const finishTimer = auto => {
+    const t = s.timer;
+    if (!t) return;
+    const el = Math.floor((Date.now() - t.start) / 1000);
+    const secs = t.dur ? Math.min(el, t.dur) : el;
+    upd(n => {
+      if (!n.timer) return;
+      if (secs >= 30) n.sessions.push({ id: uid(), date: fmt(new Date(t.start)), section: t.section, secs, src: t.mode, ts: Date.now() });
+      n.timer = null;
+    });
+    if (secs >= 30) say(`${auto ? 'Time! ' : ''}Logged ${fmtDur(secs)} to ${t.section} ⚡`);
+    else say('Under 30 seconds — not logged.');
+    if (auto && navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
+  };
+  useEffect(() => {
+    const t = s.timer;
+    if (t && t.dur && (now - t.start) / 1000 >= t.dur) finishTimer(true);
+  }, [now]);
+  const startTimer = mode => {
+    if (s.timer) return;
+    const dur = mode === 'sprint' ? 900 : mode === 'focus' ? 1500 : null;
+    upd(n => { n.timer = { mode, section: viewSec, start: Date.now(), dur }; });
+  };
+
+  /* derived */
+  const hoursBySec = useMemo(() => {
+    const o = { REG: 0, AUD: 0, TCP: 0, FAR: 0 };
+    s.sessions.forEach(x => { if (o[x.section] !== undefined) o[x.section] += x.secs / 3600; });
+    return o;
+  }, [s.sessions]);
+  const { streak, todaySecs, byDate } = computeStreak(s.sessions, today, liveSecs);
+  const todayPct = Math.min(100, (todaySecs / STREAK_SECS) * 100);
+
+  const goTab = t => { setTab(t); if (ORDER.includes(t)) upd(n => { n.active = t; }); window.scrollTo({ top: 0 }); };
+
+  const modeLabel = { sprint: '15-MIN SPRINT', stopwatch: 'STOPWATCH', focus: '25m FOCUS' };
+
+  return (
+    <div className="max-w-xl mx-auto px-3 pt-3" style={{ paddingBottom: 220 }}>
+      {/* header */}
+      <div className="panel p-3 mb-4" style={{ '--bc': color, '--sh': color + '88' }}>
+        <div className="flex items-center justify-between">
+          <h1 className="comic text-2xl leading-none" style={{ textShadow: `2px 2px 0 ${color}66` }}>CPA <span style={{ color }}>POWER-UP!</span></h1>
+          <button className="btn btn-ghost" style={{ padding: '4px 10px' }} title="Backup / Restore" onClick={() => setBackup(true)}>💾</button>
+        </div>
+        <div className="flex gap-1 mt-3">
+          {ORDER.map(k => (
+            <button key={k} className="comic flex-1 py-1 rounded-md text-lg" onClick={() => { if (tab === 'HQ') upd(n => { n.active = k; }); else goTab(k); }}
+              style={{ background: s.active === k ? COL[k] : '#0F0F16', color: s.active === k ? '#0B0B0F' : COL[k], border: `2px solid ${COL[k]}` }}>
+              {k}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex items-center gap-3">
+          <div className="comic text-2xl px-3 py-1 rounded-md" style={{ background: streak > 0 ? '#FF6A00' : '#2a2a3c', color: streak > 0 ? '#0B0B0F' : '#aaa', border: '2px solid #0B0B0F', boxShadow: '2px 2px 0 rgba(255,255,255,.3)' }}>
+            🔥 {streak}
+          </div>
+          <div className="flex-1">
+            <div className="flex justify-between text-[11px] opacity-80"><span>DAILY 15-MIN GOAL</span><span>{fmtDur(todaySecs)} / 15m {todaySecs >= STREAK_SECS ? '✅' : ''}</span></div>
+            <Bar pct={todayPct} color={todaySecs >= STREAK_SECS ? GREEN : '#FF6A00'} />
+          </div>
+        </div>
+      </div>
+
+      {tab === 'HQ' ? (
+        <div className="space-y-4">
+          <Scoreboard s={s} upd={upd} />
+          <Countdown s={s} upd={upd} today={today} hoursBySec={hoursBySec} />
+          <Calendar s={s} today={today} byDate={byDate} />
+          <ReadyMeter sec={s.active} s={s} hours={hoursBySec[s.active]} />
+          <Overview s={s} hoursBySec={hoursBySec} />
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <SectionTab key={tab} sec={tab} s={s} upd={upd} today={today} hours={hoursBySec[tab]} />
+          <ReadyMeter sec={tab} s={s} hours={hoursBySec[tab]} />
+        </div>
+      )}
+
+      {/* toast */}
+      {toast && (
+        <div className="fixed left-1/2 -translate-x-1/2 z-50 comic text-lg px-4 py-2 rounded-md" style={{ top: 12, background: '#FFD60A', color: '#0B0B0F', border: '2px solid #0B0B0F', boxShadow: '3px 3px 0 rgba(255,255,255,.4)' }}>{toast}</div>
+      )}
+
+      {/* floating timer bar */}
+      <div className="fixed left-0 right-0 z-30" style={{ bottom: 'calc(64px + env(safe-area-inset-bottom))' }}>
+        <div className="max-w-xl mx-auto px-3">
+          <div className="p-2 rounded-lg" style={{ background: '#16161F', border: `2px solid ${timer ? COL[timer.section] : color}`, boxShadow: `0 -2px 14px ${(timer ? COL[timer.section] : color)}55, 4px 4px 0 #000`, '--a': timer ? COL[timer.section] : color }}>
+            {timer ? (
+              <div className="flex items-center gap-3">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 text-[11px] opacity-90"><SecBadge sec={timer.section} small /> {modeLabel[timer.mode]}</div>
+                  <div className="comic text-4xl leading-none" style={{ color: COL[timer.section] }}>
+                    {timer.dur ? fmtClock(timer.dur - liveSecs) : fmtClock(liveSecs)}
+                  </div>
+                </div>
+                <button className="btn btn-danger" style={{ fontSize: 18, padding: '10px 14px' }} onClick={() => finishTimer(false)}>■ STOP & LOG</button>
+              </div>
+            ) : (
+              <div>
+                <div className="text-[11px] opacity-80 mb-1 flex items-center gap-2">⏱ LOGGING TO <SecBadge sec={viewSec} small /></div>
+                <div className="flex gap-2">
+                  <button className="btn flex-[1.4]" onClick={() => startTimer('sprint')}>⚡ 15-MIN STREAK SPRINT</button>
+                  <button className="btn btn-ghost flex-1" onClick={() => startTimer('stopwatch')}>⏱ STOPWATCH</button>
+                  <button className="btn btn-ghost flex-1" onClick={() => startTimer('focus')}>25m FOCUS</button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* bottom nav */}
+      <nav className="fixed left-0 right-0 bottom-0 z-40 safe-b" style={{ background: '#0B0B0F', borderTop: '3px solid #2a2a3c' }}>
+        <div className="max-w-xl mx-auto grid grid-cols-5" style={{ height: 64 }}>
+          {[['HQ', '📊', 'SNAPSHOT', '#F2F2F7'], ...ORDER.map(k => [k, null, k, COL[k]])].map(([k, icon, label, c]) => {
+            const on = tab === k;
+            return (
+              <button key={k} onClick={() => goTab(k)} className="flex flex-col items-center justify-center" style={{ color: on ? '#0B0B0F' : c, background: on ? c : 'transparent', borderRight: '1px solid #1d1d2a' }}>
+                <span className="comic" style={{ fontSize: icon ? 20 : 22, lineHeight: 1 }}>{icon || k}</span>
+                {icon && <span className="comic" style={{ fontSize: 10 }}>{label}</span>}
+                {!icon && <span className="comic" style={{ fontSize: 9, opacity: .8 }}>{(hoursBySec[k]).toFixed(0)}h</span>}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {backup && <BackupModal s={s} setS={setS} onClose={() => setBackup(false)} say={say} />}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
